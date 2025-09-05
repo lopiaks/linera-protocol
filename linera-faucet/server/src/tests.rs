@@ -272,3 +272,41 @@ async fn test_batch_size_reduction_on_limit_errors() {
     // Now the batch size should be reduced.
     assert!(batch_processor.config.max_batch_size < initial_batch_size);
 }
+
+#[tokio::test]
+async fn test_faucet_storage() {
+    // Create a temporary directory for the test
+    let temp_dir = tempdir().unwrap();
+    let storage_path = temp_dir.path().join("faucet_storage.json");
+
+    // Create a FaucetStorage instance
+    let mut storage = super::FaucetStorage::default();
+
+    // Create a dummy ChainDescription
+    let owner = AccountPublicKey::test_key(0).into();
+    let chain_id = ChainId(CryptoHash::new(&TestString("test".to_string())));
+    let description = linera_base::data_types::ChainDescription::new(
+        linera_base::data_types::ChainOrigin::Root(0),
+        linera_base::data_types::InitialChainConfig {
+            ownership: linera_base::ownership::ChainOwnership::single(owner),
+            balance: linera_base::data_types::Amount::ZERO,
+            application_permissions: Default::default(),
+            epoch: Default::default(),
+            min_active_epoch: Default::default(),
+            max_active_epoch: Default::default(),
+        },
+        linera_base::data_types::Timestamp::default(),
+    );
+
+    // Store the ChainDescription in the FaucetStorage
+    storage.store_chain(owner, description.clone());
+
+    // Save the FaucetStorage to a file
+    storage.save(&storage_path).await.unwrap();
+
+    // Load the FaucetStorage from the file
+    let loaded_storage = super::FaucetStorage::load(&storage_path).await.unwrap();
+
+    // Assert that the loaded FaucetStorage contains the stored ChainDescription
+    assert_eq!(loaded_storage.get_chain(&owner), Some(&description));
+}
